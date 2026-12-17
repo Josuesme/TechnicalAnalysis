@@ -1,0 +1,6 @@
+AAPL: 252 rows; 5 independent CSV calculations matched; 3 PNG files verified
+MSFT: 252 rows; 5 independent CSV calculations matched; 3 PNG files verified
+GOOGL: 252 rows; 5 independent CSV calculations matched; 3 PNG files verified
+AMZN: 252 rows; 5 independent CSV calculations matched; 3 PNG files verified
+NVDA: 252 rows; 5 independent CSV calculations matched; 3 PNG files verified
+HTML contains the verified results and embeds 15 PNG charts.
