@@ -1,0 +1,10 @@
+options(repos=c(CRAN="https://cloud.r-project.org"), timeout=85)
+dir.create(".r-library", showWarnings=FALSE)
+.libPaths(c(normalizePath(".r-library"), .libPaths()))
+cat(R.version.string,"\n"); print(.libPaths())
+wanted <- c("quantmod","TTR","xts","zoo","rmarkdown","knitr")
+missing <- wanted[!vapply(wanted, requireNamespace, logical(1), quietly=TRUE)]
+if (length(missing)) install.packages(missing, lib=.libPaths()[1], Ncpus=2)
+for (p in wanted) cat(p, if(requireNamespace(p,quietly=TRUE)) as.character(packageVersion(p)) else "MISSING","\n")
+if (requireNamespace("rmarkdown",quietly=TRUE)) print(rmarkdown::find_pandoc())
+if(any(!vapply(wanted,requireNamespace,logical(1),quietly=TRUE))) quit(status=1)

@@ -1,0 +1,103 @@
+---
+title: "Technical Analysis using R"
+subtitle: "BDA400 Assignment 2 | Preliminary Stage"
+author: "Jovanni Josue Hernandez Fernandez"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    self_contained: true
+---
+
+# Objective
+
+Build and verify a reproducible pipeline for downloading, summarizing and visualizing daily equity prices in R. AAPL, MSFT, GOOGL, AMZN and NVDA are classroom examples, not investment recommendations.
+
+# Software environment and packages
+
+Windows R was used with the quantmod, TTR, xts, zoo, rmarkdown and knitr packages. The environment and package log is in **evidence/01-environment-and-packages.txt**. RStudio was not found in the local installation check; the analysis was run with Rscript. One can install the free [RStudio Desktop](https://posit.co/download/rstudio-desktop/) separately and open this folder as a new project in an existing directory. No historical installer screenshots were reconstructed.
+
+```{r setup, include=FALSE}
+if (dir.exists(".r-library")) .libPaths(c(normalizePath(".r-library"), .libPaths()))
+source("technical_analysis.R", local=TRUE)
+want <- read_portfolio()
+log <- read.csv("outputs/download_log.csv", stringsAsFactors=FALSE)
+stopifnot(identical(log$Symbol, want), all(log$Status=="SUCCESS"))
+snap <- setNames(lapply(want,function(s) {
+  x <- read.csv(file.path("outputs",paste0(s,"_daily.csv")))
+  x$Date <- as.Date(x$Date)
+  x
+}), want)
+results <- Map(calculate_statistics, snap, want)
+summary <- do.call(rbind, lapply(results, "[[", "summary"))
+checks <- do.call(rbind, lapply(results, validate_statistics))
+stopifnot(all(checks$Passed))
+knitr::opts_chunk$set(echo=FALSE, warning=FALSE, message=FALSE, out.width="96%")
+```
+
+```{r versions}
+pkgs <- c("quantmod","TTR","xts","zoo","rmarkdown","knitr")
+knitr::kable(data.frame(Component=c("R",pkgs),
+   Version=c(as.character(getRversion()),vapply(pkgs,function(p) as.character(packageVersion(p)),""))))
+```
+
+# Portfolio, data source and import
+
+The [Yahoo Finance historical data](https://finance.yahoo.com/quote/AAPL/history/) were requested through [quantmod](https://cran.r-project.org/package=quantmod) for 1 January through 31 December 2024 inclusive. Only available trading sessions are represented. The retrieval time is recorded in UTC below. Each ticker has a separate data frame and CSV with date, open, high, low, close, adjusted close and volume as returned by the provider. The script validates symbols, dates and usability, records each failed request and stops with a nonzero status if any ticker fails; it never substitutes synthetic market values. The report uses the saved snapshot so rendering does not re-download data.
+
+```powershell
+Rscript --vanilla setup.R
+Rscript --vanilla technical_analysis.R
+```
+
+```{r data-log}
+knitr::kable(log[,c("Symbol","Status","Retrieved_UTC","Rows")],
+             col.names=c("Ticker","Status","Retrieved (UTC)","Rows"))
+```
+
+# Statistics and interpretation
+
+- **load_stock_data()** reads the portfolio and writes each ticker's dated OHLC and volume data.
+- **calculate_statistics()** returns the summary and a dated series with 20- and 50-session simple moving averages.
+- **display_stock()** prints coverage, sample observations and the summary; **export_stock_charts()** produces the three PNG exhibits for each ticker.
+- **validate_statistics()** checks structure and arithmetic independently, including the moving averages against both base R and TTR on complete closing series.
+
+Closing prices, not adjusted-close prices, are used in the calculations. Mean and median use valid observations; standard deviation is the sample standard deviation. Mode groups closing prices to the nearest US cent, reports every tied most frequent value and labels no repeat explicitly. Moving averages use consecutive observations, require a full window, and remain missing when any close within that window is missing. The first 19 and 49 rows respectively have no full window.
+
+```{r summary-table}
+knitr::kable(summary[,c("Symbol","First_Date","Last_Date","Rows","Missing_Closes",
+                        "Mean_USD","Median_USD","Sample_SD_USD","Last_SMA20_USD","Last_SMA50_USD")],
+             digits=2,col.names=c("Ticker","First session","Last session","Rows","Missing",
+                                   "Mean","Median","Sample SD","Final SMA20","Final SMA50"))
+knitr::kable(summary[,c("Symbol","Mode_USD","Mode_Frequency")], row.names=FALSE,
+             col.names=c("Ticker","Mode(s), USD","Occurrences per mode"))
+```
+
+# Data display and charts
+
+```{r stock-exhibits, results='asis'}
+for (sym in names(snap)) {
+  z <- snap[[sym]]
+  cat("\n\n## ",sym,"\n\n",nrow(z)," sessions, ",ncol(z)," source columns, ",
+      as.character(min(z$Date))," through ",as.character(max(z$Date)),".\n\n",sep="")
+  cat("**First three observations**\n\n")
+  print(knitr::kable(head(z,3),digits=2))
+  cat("\n\n**Last three observations**\n\n")
+  print(knitr::kable(tail(z,3),digits=2))
+  for (type in c("close","sma","volume")) {
+    f <- file.path("outputs",paste0(sym,"_",type,".png"))
+    stopifnot(file.exists(f), file.info(f)$size > 0)
+    cat("\n\n![",sym," ",type,"](",f,")\n\n",sep="")
+  }
+}
+```
+
+# Validation, limitations and conclusion
+
+```{r tests}
+cat(sprintf("%d of %d checks passed across %d tickers.\n\n",sum(checks$Passed),nrow(checks),length(want)))
+knitr::kable(aggregate(Passed ~ Symbol, checks, sum),col.names=c("Ticker","Checks passed"))
+```
+
+This is a descriptive study of one historical year. Provider adjustments can change on later downloads, and prices across tickers do not measure comparable percentage returns. Overlapping moving averages are not predictions. With the original CSV snapshot and the script, the tables and checks can be reproduced without replacing any missing values. No repository was published from this local run.
+
